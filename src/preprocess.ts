@@ -1,4 +1,6 @@
 import { type Page } from 'playwright'
+import { Readability } from '@mozilla/readability'
+import { JSDOM } from 'jsdom'
 import Turndown from 'turndown'
 
 import cleanup from './cleanup.js'
@@ -40,16 +42,13 @@ export async function preprocess(
   }
 
   if (format === 'text') {
-    const readable = await page.evaluate(async () => {
-      const readability = await import(
-        // @ts-ignore
-        'https://cdn.skypack.dev/@mozilla/readability'
-      )
+    const html = await page.content()
+    const dom = new JSDOM(html, { url })
+    const readable = new Readability(dom.window.document).parse()
+    const title = readable?.title ?? dom.window.document.title ?? ''
+    const textContent = readable?.textContent?.trim() ?? dom.window.document.body?.textContent?.trim() ?? ''
 
-      return new readability.Readability(document).parse()
-    })
-
-    content = `Page Title: ${readable.title}\n${readable.textContent}`
+    content = `Page Title: ${title}\n${textContent}`.trim()
   }
 
   if (format === 'html') {

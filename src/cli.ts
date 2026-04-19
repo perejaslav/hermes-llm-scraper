@@ -1,17 +1,12 @@
+#!/usr/bin/env node
+
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { jsonSchema, Output, type LanguageModel } from 'ai'
 import LLMScraper from './index.js'
+import { createProviderConfig, type Provider } from './provider-config.js'
 
-type ProviderFactory = (model: string) => LanguageModel
-
-type Provider =
-  | 'openai'
-  | 'anthropic'
-  | 'google'
-  | 'openrouter'
-  | 'openai-compat'
-  | 'anthropic-compat'
+const VALID_FORMATS = ['html', 'markdown', 'text', 'image', 'raw_html'] as const
 
 const KNOWN_PROVIDERS: Provider[] = [
   'openai',
@@ -22,7 +17,7 @@ const KNOWN_PROVIDERS: Provider[] = [
   'anthropic-compat',
 ]
 
-function usage(): never {
+function usage(exitCode = 0): never {
   const help = `llm-scraper — Extract structured data from web pages using LLM
 
 Usage:
@@ -36,20 +31,20 @@ Required:
 Options:
   --format <format>              Content format: html (default), markdown, text, image, raw_html
   --model <provider:model>       LLM provider and model, e.g. openai:gpt-4o-mini
-                                 Env: LLM_SCRAPER_MODEL (overrides flag)
+                                 Env: LLM_SCRAPER_MODEL (used when --model is omitted)
   --base-url <url>               Custom API endpoint (for *-compat providers)
-                                 Env: LLM_SCRAPER_BASE_URL (overrides flag)
+                                 Env: LLM_SCRAPER_BASE_URL (used when --base-url is omitted)
   --api-key <key>                API key (overrides env vars)
   --timeout <seconds>            Request timeout in seconds (default: 60)
   --headful                      Show browser window (headful mode)
   --help                         Show this help message
 
 Providers:
-  openai          OpenAI (OPENAI_API_KEY, OPENAI_BASE_URL)
-  anthropic       Anthropic (ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL)
-  google          Google AI (GOOGLE_API_KEY)
-  openrouter      OpenRouter (OPENROUTER_API_KEY)
-  openai-compat   Any OpenAI-compatible API (--base-url required)
+  openai           OpenAI (OPENAI_API_KEY, OPENAI_BASE_URL)
+  anthropic        Anthropic (ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL)
+  google           Google AI (GOOGLE_API_KEY)
+  openrouter       OpenRouter (OPENROUTER_API_KEY)
+  openai-compat    Any OpenAI-compatible API (--base-url required)
   anthropic-compat Any Anthropic-compatible API (--base-url required)
 
 Examples:
@@ -68,7 +63,7 @@ Environment variables:
   OPENROUTER_API_KEY`
 
   console.error(help)
-  process.exit(1)
+  process.exit(exitCode)
 }
 
 function parseArgs(argv: string[]): { args: Record<string, string | boolean>; positional: string[] } {
@@ -159,64 +154,75 @@ async function createLLM(
   baseUrl: string | undefined,
   apiKey: string | undefined,
 ): Promise<LanguageModel> {
-  const { createOpenAI } = await import('@ai-sdk/openai')
+  const providerConfig = createProviderConfig({ provider, model, baseUrl, apiKey })
 
   switch (provider) {
-    case 'openai': {
-      const { openai } = await import('@ai-sdk/openai')
-      if (baseUrl) {
-        return createOpenAI({ baseURL: baseUrl, apiKey })(model)
-      }
-      return openai(model)
-    }
-    case 'anthropic': {
-      // @ts-expect-error optional peer dependency
-      const { anthropic, createAnthropic } = await import('@ai-sdk/anthropic').catch(() => {
-        console.error('Error: @ai-sdk/anthropic is not installed. Run: npm install @ai-sdk/anthropic')
-        process.exit(1)
-      })
-      if (baseUrl) {
-        return createAnthropic({ baseURL: baseUrl, apiKey })(model)
-      }
-      return anthropic(model)
-    }
-    case 'google': {
-      // @ts-expect-error optional peer dependency
-      const { google } = await import('@ai-sdk/google').catch(() => {
-        console.error('Error: @ai-sdk/google is not installed. Run: npm install @ai-sdk/google')
-        process.exit(1)
-      })
-      return google(model)
-    }
-    case 'openrouter': {
-      const routerApiKey = apiKey || process.env.OPENROUTER_API_KEY
-      if (!routerApiKey) {
+    case 'openai':
+    case 'openrouter':
+    case 'openai-compat': {
+      const openAIConfig = providerConfig as Extract<typeof providerConfig, { kind: 'openai' }>
+
+      if (provider === 'openrouter' && !openAIConfig.apiKey) {
         console.error('Error: OPENROUTER_API_KEY is required for openrouter provider')
         process.exit(1)
       }
-      return createOpenAI({
-        baseURL: 'https://openrouter.ai/api/v1',
-        apiKey: routerApiKey,
-      })(model)
-    }
-    case 'openai-compat': {
-      if (!baseUrl) {
+
+      if (provider === 'openai-compat' && !openAIConfig.baseURL) {
         console.error('Error: --base-url is required for openai-compat provider')
         process.exit(1)
       }
-      return createOpenAI({ baseURL: baseUrl, apiKey })(model)
+
+      const { createOpenAI } = await import('@ai-sdk/openai')
+      return createOpenAI({
+        baseURL: openAIConfig.baseURL,
+        apiKey: openAIConfig.apiKey,
+      })(openAIConfig.model)
     }
+    case 'anthropic':
     case 'anthropic-compat': {
+      const anthropicConfig = providerConfig as Extract<typeof providerConfig, { kind: 'anthropic' }>
       // @ts-expect-error optional peer dependency
       const { createAnthropic } = await import('@ai-sdk/anthropic').catch(() => {
         console.error('Error: @ai-sdk/anthropic is not installed. Run: npm install @ai-sdk/anthropic')
         process.exit(1)
       })
-      if (!baseUrl) {
+
+      if (provider === 'anthropic-compat' && !anthropicConfig.baseURL) {
         console.error('Error: --base-url is required for anthropic-compat provider')
         process.exit(1)
       }
-      return createAnthropic({ baseURL: baseUrl, apiKey })(model)
+
+      return createAnthropic({
+        baseURL: anthropicConfig.baseURL,
+        apiKey: anthropicConfig.apiKey,
+      })(anthropicConfig.model)
+    }
+    case 'google': {
+      // @ts-expect-error optional peer dependency
+      const googleModule = await import('@ai-sdk/google').catch(() => {
+        console.error('Error: @ai-sdk/google is not installed. Run: npm install @ai-sdk/google')
+        process.exit(1)
+      })
+
+      const createGoogleGenerativeAI = 'createGoogleGenerativeAI' in googleModule
+        ? googleModule.createGoogleGenerativeAI
+        : undefined
+      const google = 'google' in googleModule ? googleModule.google : undefined
+
+      if (providerConfig.apiKey && createGoogleGenerativeAI) {
+        return createGoogleGenerativeAI({ apiKey: providerConfig.apiKey })(providerConfig.model)
+      }
+
+      if (!google) {
+        console.error('Error: @ai-sdk/google does not expose a usable google provider factory')
+        process.exit(1)
+      }
+
+      if (providerConfig.apiKey) {
+        process.env.GOOGLE_API_KEY = providerConfig.apiKey
+      }
+
+      return google(providerConfig.model)
     }
   }
 }
@@ -248,25 +254,31 @@ function loadSchema(args: Record<string, string | boolean>): Record<string, unkn
   }
 }
 
+function validateFormat(value: string | boolean | undefined): (typeof VALID_FORMATS)[number] {
+  if (typeof value !== 'string') return 'html'
+
+  if (!VALID_FORMATS.includes(value as (typeof VALID_FORMATS)[number])) {
+    console.error(`Error: --format must be one of: ${VALID_FORMATS.join(', ')}`)
+    process.exit(1)
+  }
+
+  return value as (typeof VALID_FORMATS)[number]
+}
+
 async function main() {
   const { args, positional } = parseArgs(process.argv.slice(2))
 
-  if (args.help) usage()
+  if (args.help) usage(0)
 
   const url = positional[0]
 
   if (!url) {
     console.error('Error: URL is required')
-    usage()
+    usage(1)
   }
 
   const schema = loadSchema(args)
-  const format = (typeof args.format === 'string' ? args.format : 'html') as
-    | 'html'
-    | 'markdown'
-    | 'text'
-    | 'image'
-    | 'raw_html'
+  const format = validateFormat(args.format)
   const timeout = typeof args.timeout === 'string' ? parseInt(args.timeout, 10) * 1000 : 60_000
   const headful = args.headful === true
 

@@ -1,6 +1,6 @@
 ---
 name: web-scraping
-description: Extract structured data from any web page using LLM-powered browser scraping
+description: Extract structured data from a web page with the llm-scraper CLI
 metadata:
   hermes:
     tags: [web, scraping, data-extraction, research]
@@ -12,32 +12,37 @@ required_environment_variables:
     required_for: default OpenAI provider
 ---
 
-# Web Scraping with LLM
+# Web scraping with `llm-scraper`
 
-Extract structured data from web pages using Playwright browser + LLM. Call `llm-scraper` via `terminal`.
+Use `llm-scraper` when you need **structured JSON from one page** and plain `web_extract` is not enough.
 
-## When to Use
+## Use this when
 
-- Need structured data from a web page (tables, lists, products, articles)
-- Page content requires LLM understanding (JS-rendered, complex layouts)
-- `web_extract` is not enough — you need the LLM to interpret and structure the content
+- the page needs a real browser
+- you want JSON shaped by a schema
+- the page content is complex enough that LLM interpretation helps
 
-Do NOT use for simple text extraction (`web_extract` is faster) or API calls (`execute_code` with httpx).
+## Do NOT use this when
 
-## Quick Reference
+- you only need plain text or markdown → use `web_extract`
+- you need clicks, logins, scrolling, or form workflows → use Hermes browser tools
+- you need multi-page crawling or orchestration → write a script instead
+- the target data comes from an API → call the API directly
+
+## Command shape
 
 ```bash
 llm-scraper <url> --schema '<json-schema>' [--format html] [--model openai:gpt-4o-mini] [--timeout 60]
 ```
 
 Arguments:
-- `--schema <json>` — JSON Schema inline (required)
-- `--schema-file <path>` — JSON Schema from file (alternative to --schema)
-- `--format html|markdown|text|raw_html|image` — content format (default: html)
-- `--model <provider:model>` — LLM provider (default: auto-detect from env)
-- `--base-url <url>` — custom API endpoint (for self-hosted / proxy)
+- `--schema <json>` — inline JSON Schema
+- `--schema-file <path>` — schema from file
+- `--format html|markdown|text|raw_html|image` — content format, default `html`
+- `--model <provider:model>` — explicit provider/model
+- `--base-url <url>` — custom endpoint for compat providers
 - `--api-key <key>` — API key override
-- `--timeout <sec>` — timeout (default: 60)
+- `--timeout <sec>` — request timeout, default `60`
 
 ## Providers
 
@@ -50,14 +55,15 @@ Arguments:
 | `openai-compat` | Any | `--base-url` required |
 | `anthropic-compat` | Any | `--base-url` required |
 
-## Examples
+## Minimal example
 
-Minimal:
 ```bash
-llm-scraper https://example.com --schema '{"type":"object","properties":{"h1":{"type":"string"}},"required":["h1"]}'
+llm-scraper https://example.com \
+  --schema '{"type":"object","properties":{"h1":{"type":"string"}},"required":["h1"]}'
 ```
 
-Complex schema from file:
+## Schema-file example
+
 ```bash
 cat > /tmp/schema.json << 'EOF'
 {
@@ -81,35 +87,39 @@ cat > /tmp/schema.json << 'EOF'
   "additionalProperties": false
 }
 EOF
+
 llm-scraper https://news.ycombinator.com --schema-file /tmp/schema.json
 ```
 
-Self-hosted model (Ollama, vLLM, etc.):
+## Self-hosted model example
+
 ```bash
-llm-scraper https://example.com --schema '{"type":"object","properties":{"h1":{"type":"string"}}}' \
-  --model openai-compat:llama3 --base-url http://localhost:11434/v1
+llm-scraper https://example.com \
+  --schema '{"type":"object","properties":{"title":{"type":"string"}}}' \
+  --model openai-compat:llama3 \
+  --base-url http://localhost:11434/v1
 ```
 
-## Format Guide
+## Format guide
 
-| Format | Best For |
+| Format | Best for |
 |---|---|
-| `html` | Most pages (default). Strips scripts, styles, nav, footers |
-| `markdown` | Articles, docs, blog posts |
-| `text` | Long-form reading (Readability.js) |
-| `raw_html` | Full DOM, no cleanup |
-| `image` | Screenshots (requires multimodal model) |
+| `html` | default extraction from noisy pages |
+| `markdown` | articles, docs, blog posts |
+| `text` | readability-style text extraction |
+| `raw_html` | full DOM without cleanup |
+| `image` | screenshot-based multimodal extraction |
 
-## Schema Tips
+## Practical advice
 
-- Add `description` fields to guide extraction
-- Use `additionalProperties: false` to prevent hallucinated fields
-- Use `maxItems` on arrays to cap output size
-- Use `enum` for known value sets
+- Add `description` fields in your schema when the fields are ambiguous.
+- Use `additionalProperties: false` to reduce hallucinated keys.
+- Use `maxItems` for arrays.
+- Start with `html` or `markdown`; switch to `raw_html` only when needed.
 
 ## Pitfalls
 
-- **Timeout**: large pages may need `--timeout 120`
-- **Hallucination**: validate output, use `additionalProperties: false`
-- **Image format**: requires multimodal model (`gpt-4o`, `claude-3-5-sonnet`)
-- **Rate limiting**: add delays between multi-page scraping
+- **Hallucination:** validate output before trusting it.
+- **Timeouts:** large pages may need `--timeout 120`.
+- **Image mode:** requires a multimodal model.
+- **This is not a crawler:** it handles one page at a time.

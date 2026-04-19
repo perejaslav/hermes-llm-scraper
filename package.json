@@ -1,36 +1,49 @@
 {
   "type": "module",
   "name": "llm-scraper",
-  "version": "2.0.0",
-  "description": "Turn any webpage intro structured data using LLMs",
+  "version": "2.1.0",
+  "description": "Extract structured data from web pages with Playwright and LLMs",
   "main": "dist/index.js",
   "bin": {
     "llm-scraper": "./dist/cli.js"
   },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mishushakov/llm-scraper.git"
+    "url": "git+https://github.com/perejaslav/hermes-llm-scraper.git"
   },
   "keywords": [
     "llm",
     "scraper",
     "browser",
     "playwright",
-    "puppeteer"
+    "structured-data",
+    "hermes"
   ],
-  "author": "Mish Ushakov <mishushakov@users.noreply.github.com>",
+  "author": "perejaslav",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/mishushakov/llm-scraper/issues"
+    "url": "https://github.com/perejaslav/hermes-llm-scraper/issues"
   },
-  "homepage": "https://github.com/mishushakov/llm-scraper#readme",
+  "homepage": "https://github.com/perejaslav/hermes-llm-scraper#readme",
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
+    "@ai-sdk/openai": "^3.0.26",
     "@ai-sdk/provider": "^3.0.8",
+    "@mozilla/readability": "^0.6.0",
     "ai": "^6.0.77",
+    "jsdom": "^26.1.0",
+    "playwright": "^1.58.2",
     "turndown": "^7.2.2"
   },
   "peerDependencies": {
@@ -38,14 +51,16 @@
     "@ai-sdk/google": "^1.0.0"
   },
   "peerDependenciesMeta": {
-    "@ai-sdk/anthropic": { "optional": true },
-    "@ai-sdk/google": { "optional": true }
+    "@ai-sdk/anthropic": {
+      "optional": true
+    },
+    "@ai-sdk/google": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "@ai-sdk/openai": "^3.0.26",
     "@types/node": "^25.2.1",
     "@types/react": "^19.2.13",
-    "playwright": "^1.58.2",
     "typescript": "^5.9.3",
     "vitest": "^4.0.18",
     "zod": "^4.3.6"

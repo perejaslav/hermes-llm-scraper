@@ -1,121 +1,144 @@
-# LLM Scraper — Installation for Hermes Agent
+# LLM Scraper — installation for Hermes Agent
 
-Self-contained installation package. Every file needed is in this directory.
+This repo provides a small CLI plus a Hermes skill wrapper. The supported installation path is:
 
-## What This Is
+1. clone or copy the repo
+2. `npm install`
+3. `npm run build`
+4. install Playwright Chromium
+5. expose `dist/cli.js` on your `PATH`
+6. copy the Hermes skill if you want the reusable skill entry
 
-CLI tool that extracts structured data from web pages using LLM + Playwright browser.
-Hermes Agent calls it via `terminal` tool, passes JSON Schema, gets typed JSON back.
-
-## Installation Steps
-
-### 1. Check Node.js
+## 1. Prerequisites
 
 ```bash
 node --version   # must be 18+
+npm --version
 ```
 
-If missing, install via system package manager or nvm.
+If Node is missing, install it with your package manager or `nvm`.
 
-### 2. Set Install Directory
+## 2. Clone the repo
 
 ```bash
-INSTALL_DIR="$HOME/.local/share/llm-scraper"
+git clone https://github.com/perejaslav/hermes-llm-scraper.git
+cd hermes-llm-scraper
 ```
 
-### 3. Copy Files
+If you already have a local copy, `cd` into that directory instead.
 
-Copy everything from this directory to the install location:
-
-```bash
-cp -r <this-directory>/src "$INSTALL_DIR/src"
-cp <this-directory>/package.json "$INSTALL_DIR/package.json"
-cp <this-directory>/tsconfig.json "$INSTALL_DIR/tsconfig.json"
-```
-
-Replace `<this-directory>` with the actual path to this `hermes-integration` folder.
-
-### 4. Install Dependencies
+## 3. Install dependencies
 
 ```bash
-cd "$INSTALL_DIR"
 npm install
 ```
 
-Optional providers (install only what you need):
+Optional providers:
+
 ```bash
-npm install @ai-sdk/anthropic   # anthropic, anthropic-compat
-npm install @ai-sdk/google       # google
+npm install @ai-sdk/anthropic   # for anthropic / anthropic-compat
+npm install @ai-sdk/google      # for google
 ```
 
-### 5. Build
+## 4. Build the CLI
 
 ```bash
-cd "$INSTALL_DIR"
 npm run build
 ```
 
-Verify:
+Verify the built entrypoint:
+
 ```bash
-node "$INSTALL_DIR/dist/cli.js" --help
+node dist/cli.js --help
+./dist/cli.js --help
 ```
 
-### 6. Install Playwright Browser
+Both commands should print help and exit successfully.
+
+## 5. Install Playwright browser
 
 ```bash
 npx playwright install chromium
 ```
 
-### 7. Add to PATH
+If Chromium install fails on a minimal Linux machine, try:
+
+```bash
+npx playwright install --with-deps chromium
+```
+
+## 6. Add the CLI to PATH
 
 ```bash
 mkdir -p "$HOME/.local/bin"
-ln -sf "$INSTALL_DIR/dist/cli.js" "$HOME/.local/bin/llm-scraper"
+ln -sf "$PWD/dist/cli.js" "$HOME/.local/bin/llm-scraper"
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-To persist, add the `export PATH` line to `~/.bashrc` or `~/.zshrc`.
+Persist the PATH update by adding the `export PATH=...` line to `~/.bashrc`, `~/.zshrc`, or your shell profile.
 
 Verify:
+
 ```bash
 llm-scraper --help
 ```
 
-### 8. Install Hermes Skill
+## 7. Install the Hermes skill (optional)
 
 ```bash
 mkdir -p "$HOME/.hermes/skills/web-scraping"
-cp <this-directory>/skill/web-scraping/SKILL.md "$HOME/.hermes/skills/web-scraping/SKILL.md"
+cp skill/web-scraping/SKILL.md "$HOME/.hermes/skills/web-scraping/SKILL.md"
 ```
 
-### 9. Configure API Keys
+## 8. Configure API keys
 
-Add at least one to `~/.hermes/.env`:
+Add at least one provider key to `~/.hermes/.env` or your shell environment:
 
+```dotenv
+OPENAI_API_KEY=***
 ```
-OPENAI_API_KEY=sk-...
-```
 
-Other options: `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY`.
+Other supported keys:
+- `ANTHROPIC_API_KEY`
+- `GOOGLE_API_KEY`
+- `OPENROUTER_API_KEY`
 
-For custom endpoints, also set `OPENAI_BASE_URL` or `LLM_SCRAPER_BASE_URL`.
+Optional base URLs:
+- `OPENAI_BASE_URL`
+- `ANTHROPIC_BASE_URL`
+- `LLM_SCRAPER_BASE_URL`
 
-### 10. Test
+## 9. Smoke test
 
 ```bash
 llm-scraper https://example.com \
   --schema '{"type":"object","properties":{"h1":{"type":"string"}},"required":["h1"]}'
 ```
 
-Expected: `{"h1":"Example Domain"}`
+Expected output shape:
+
+```json
+{
+  "h1": "Example Domain"
+}
+```
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| `llm-scraper: command not found` | Step 7 — check symlink, check PATH |
-| `No LLM provider configured` | Step 9 — set API key |
-| `Cannot find module '@ai-sdk/anthropic'` | Step 4 — `npm install @ai-sdk/anthropic` |
-| Playwright missing browser | Step 6 — `npx playwright install chromium` |
-| Timeout | Add `--timeout 120` |
-| Bad LLM output | Simplify schema, add `description` fields, try `--format markdown` |
+| `llm-scraper: command not found` | Check the symlink and your `PATH` |
+| `Permission denied` | Re-run `npm run build`, then verify `dist/cli.js` is executable |
+| `No LLM provider configured` | Set `--model` explicitly or add a provider API key |
+| `Cannot find module '@ai-sdk/anthropic'` | `npm install @ai-sdk/anthropic` |
+| `Cannot find module '@ai-sdk/google'` | `npm install @ai-sdk/google` |
+| Playwright browser missing | `npx playwright install chromium` |
+| Chromium system deps missing | `npx playwright install --with-deps chromium` |
+| Timeout on large pages | Add `--timeout 120` or higher |
+| Output shape is bad | Simplify the schema, add `description` fields, or try `--format markdown` |
+
+## Notes
+
+- This is a **single-page structured extractor**, not a crawler.
+- For simple text/markdown extraction, Hermes `web_extract` is usually cheaper and faster.
+- For multi-step site interaction, use Hermes browser tools instead of this CLI.

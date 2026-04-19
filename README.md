@@ -1,20 +1,67 @@
 # hermes-llm-scraper
 
-Hermes Agent skill: extract structured data from any web page using LLM + Playwright browser.
+Structured web extraction for Hermes Agent: open a page in Playwright, preprocess it, send it to an LLM with a JSON Schema, and return typed JSON.
 
-## What It Does
+**Current version:** `2.1.0`
 
-Opens a URL in a real browser (Playwright/Chromium), extracts page content, sends it to an LLM with a JSON Schema, and returns typed JSON matching the schema. Called from Hermes Agent's `terminal` tool.
+## What's new in 2.1.0
 
-## Quick Install
+- fixed the CLI install path so `llm-scraper` works from `PATH`
+- `--help` now exits successfully
+- replaced remote Readability loading with local `@mozilla/readability` + `jsdom`
+- fixed runtime dependency classification for packaging
+- added smoke tests for CLI, preprocessing, and provider config
+- aligned README, INSTALL, and Hermes skill docs with actual behavior
+
+## What this is good at
+
+Use it when you already know the target URL and want **schema-shaped output** from a page that may need a real browser.
+
+Good fit:
+- JS-rendered pages
+- one-shot extraction into JSON
+- quick article/product/list parsing
+- provider-flexible local CLI usage from Hermes `terminal`
+
+Bad fit:
+- crawling many pages
+- login/form workflows
+- pagination/orchestration
+- anti-bot/session-heavy scraping
+- cases where `web_extract` or normal browser automation is enough
+
+## How it works
+
+1. Open the URL in Playwright Chromium
+2. Convert the page to one of: `html`, `markdown`, `text`, `raw_html`, `image`
+3. Pass the content plus your JSON Schema to an LLM
+4. Print structured JSON to stdout
+
+## Quick start
 
 ```bash
-git clone https://github.com/perejaslav/hermes-llm-scraper.git /tmp/hermes-llm-scraper
+git clone https://github.com/perejaslav/hermes-llm-scraper.git
+cd hermes-llm-scraper
+npm install
+npm run build
+npx playwright install chromium
+
+mkdir -p "$HOME/.local/bin"
+ln -sf "$PWD/dist/cli.js" "$HOME/.local/bin/llm-scraper"
+export PATH="$HOME/.local/bin:$PATH"
+
+llm-scraper --help
 ```
 
-Then follow `INSTALL.md` step by step (10 steps: copy files, npm install, build, Playwright, symlink, skill, API key, test).
+On minimal Linux systems, if Playwright browser install fails, try:
 
-## CLI Usage
+```bash
+npx playwright install --with-deps chromium
+```
+
+For a fuller walkthrough, see [INSTALL.md](./INSTALL.md).
+
+## CLI usage
 
 ```bash
 llm-scraper <url> --schema '<json-schema>' [options]
@@ -25,13 +72,13 @@ llm-scraper <url> --schema '<json-schema>' [options]
 | `--schema <json>` | Yes* | JSON Schema inline |
 | `--schema-file <path>` | Yes* | JSON Schema from file |
 | `--format` | No | `html` (default), `markdown`, `text`, `raw_html`, `image` |
-| `--model <p:m>` | No | Provider and model, e.g. `openai:gpt-4o-mini` |
+| `--model <provider:model>` | No | Provider and model, e.g. `openai:gpt-4o-mini` |
 | `--base-url <url>` | No | Custom API endpoint |
 | `--api-key <key>` | No | API key override |
 | `--timeout <sec>` | No | Default 60 |
 | `--headful` | No | Show browser window |
 
-*One of `--schema` or `--schema-file` required.
+*One of `--schema` or `--schema-file` is required.
 
 ## Providers
 
@@ -44,49 +91,83 @@ llm-scraper <url> --schema '<json-schema>' [options]
 | `openai-compat` | Any | `--base-url` required |
 | `anthropic-compat` | Any | `--base-url` required |
 
-Auto-detects provider from env vars if `--model` not set.
+If `--model` is omitted, the CLI auto-detects a provider from available env vars.
 
 ## Examples
 
 ```bash
-llm-scraper https://example.com --schema '{"type":"object","properties":{"h1":{"type":"string"}},"required":["h1"]}'
+llm-scraper https://example.com \
+  --schema '{"type":"object","properties":{"h1":{"type":"string"}},"required":["h1"]}'
 
-llm-scraper https://news.ycombinator.com --schema-file schema.json --format markdown --model openai:gpt-4o-mini
+llm-scraper https://news.ycombinator.com \
+  --schema-file schema.json \
+  --format markdown \
+  --model openai:gpt-4o-mini
 
-llm-scraper https://example.com --schema '{"type":"object","properties":{"t":{"type":"string"}}}' \
-  --model openai-compat:llama3 --base-url http://localhost:11434/v1
+llm-scraper https://example.com \
+  --schema '{"type":"object","properties":{"title":{"type":"string"}}}' \
+  --model openai-compat:llama3 \
+  --base-url http://localhost:11434/v1
 ```
 
-## File Structure
+## Format guide
 
-```
-├── INSTALL.md              # Step-by-step installation guide for agents
-├── README.md               # This file
-├── package.json            # npm config (ESM, NodeNext)
-├── tsconfig.json
-├── .prettierrc
-├── src/
-│   ├── cli.ts              # CLI entrypoint (bin)
-│   ├── index.ts            # LLMScraper class
-│   ├── models.ts           # AI SDK integration
-│   ├── preprocess.ts       # Page content extraction (5 formats)
-│   └── cleanup.ts          # DOM cleanup for html format
-└── skill/
-    └── web-scraping/
-        └── SKILL.md        # Hermes skill definition
-```
+| Format | Best for | Notes |
+|---|---|---|
+| `html` | Default structured extraction | Removes obvious noise such as scripts/styles and some layout chrome |
+| `markdown` | Articles/docs/blog posts | HTML body converted with Turndown |
+| `text` | Readability-style text extraction | Uses local `@mozilla/readability`, no CDN fetch |
+| `raw_html` | Full DOM access | No cleanup |
+| `image` | Visual extraction | Requires a multimodal model |
 
-## Build
+## Build and test
 
 ```bash
 npm install
 npm run build
-npx playwright install chromium
+npm test
 ```
 
-## Dependencies
+## Project layout
 
-- **Runtime**: `ai` (Vercel AI SDK), `@ai-sdk/openai`, `turndown`, `playwright`
-- **Optional**: `@ai-sdk/anthropic`, `@ai-sdk/google` (install separately if needed)
-- **Build**: `typescript`
-- **Node.js**: 18+
+```text
+├── INSTALL.md
+├── README.md
+├── LICENSE
+├── package.json
+├── tsconfig.json
+├── src/
+│   ├── cli.ts
+│   ├── index.ts
+│   ├── models.ts
+│   ├── preprocess.ts
+│   └── cleanup.ts
+├── tests/
+│   ├── cli.test.ts
+│   └── preprocess.test.ts
+└── skill/
+    └── web-scraping/
+        └── SKILL.md
+```
+
+## Notes and tradeoffs
+
+- This tool is LLM-based, so output still needs validation.
+- `additionalProperties: false` and `description` fields in your schema help a lot.
+- `image` mode is slower and needs a multimodal model.
+- `html` cleanup is intentionally biased toward content extraction, not faithful DOM preservation.
+
+## Runtime dependencies
+
+- `ai`
+- `@ai-sdk/openai`
+- `playwright`
+- `turndown`
+- `@mozilla/readability`
+- `jsdom`
+
+Optional providers:
+- `@ai-sdk/anthropic`
+- `@ai-sdk/google`
+
+Node.js: 18+
